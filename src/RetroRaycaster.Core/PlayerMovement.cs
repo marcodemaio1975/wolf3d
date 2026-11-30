@@ -60,24 +60,10 @@ public static class PlayerMovement
         for (int row = (int)(y - Radius); row <= Math.Min(map.Height - 1, (int)(y + Radius)); row++)
         {
             for (int col = (int)(x - Radius); col <= Math.Min(map.Width - 1, (int)(x + Radius)); col++)
-                if (map.IsSolid(col, row) && OverlapsCell(x, y, col, row))
+                if (map.ObstacleAt(col, row) is Bounds obstacle && obstacle.OverlapsPlayer(x, y))
                     return false;
         }
         return true;
-    }
-
-    internal static bool OverlapsCell(double x, double y, int col, int row)
-    {
-        if (y <= row - Radius || y >= row + 1 + Radius) return false;
-        double reach = ReachAtRow(y, row);
-        return x > col - reach && x < col + 1 + reach;
-    }
-
-    // At a corner only this cross-section of the circle reaches the wall.
-    private static double ReachAtRow(double across, int row)
-    {
-        double gap = Math.Max(0, Math.Max(row - across, across - (row + 1)));
-        return Math.Sqrt(Math.Max(0, Radius * Radius - gap * gap));
     }
 
     private static double MoveAxis(GridMap map, double position, double across, double delta, bool horizontal)
@@ -92,15 +78,19 @@ public static class PlayerMovement
         int lastRow = (int)Math.Min(breadth - 1, across + Radius);
         for (int row = firstRow; row <= lastRow; row++)
         {
-            if (across <= row - Radius || across >= row + 1 + Radius) continue;
-            double reach = ReachAtRow(across, row);
             for (int cell = first; cell <= last; cell++)
             {
-                if (!(horizontal ? map.IsSolid(cell, row) : map.IsSolid(row, cell))) continue;
-                if (delta > 0 && position <= cell)
-                    target = Math.Min(target, cell - reach);
-                if (delta < 0 && position >= cell + 1)
-                    target = Math.Max(target, cell + 1 + reach);
+                var obstacle = horizontal ? map.ObstacleAt(cell, row) : map.ObstacleAt(row, cell);
+                if (obstacle is not Bounds b) continue;
+                double min = horizontal ? b.Left : b.Top;
+                double max = horizontal ? b.Right : b.Bottom;
+                double reach = horizontal ? Bounds.CircleReach(across, b.Top, b.Bottom)
+                    : Bounds.CircleReach(across, b.Left, b.Right);
+                if (reach == 0) continue;
+                if (delta > 0 && position <= min)
+                    target = Math.Min(target, min - reach);
+                if (delta < 0 && position >= max)
+                    target = Math.Max(target, max + reach);
             }
         }
         return target;

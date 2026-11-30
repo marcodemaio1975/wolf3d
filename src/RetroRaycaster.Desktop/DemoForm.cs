@@ -63,6 +63,7 @@ internal sealed class DemoForm : Form
             clock.Restart();
             var input = new MovementInput(Axis(Keys.W, Keys.S), Axis(Keys.D, Keys.A),
                 Axis(Keys.Right, Keys.Left));
+            map.UpdateDoors(player, dt);
             player = PlayerMovement.Update(map, player, input, dt);
             bool collected = map.CollectEnergyCells(player);
             bool completed = map.TryCompleteLevel(player);

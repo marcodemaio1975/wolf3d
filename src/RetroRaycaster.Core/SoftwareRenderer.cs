@@ -85,6 +85,7 @@ public static class SoftwareRenderer
             }
 
             double along = vertical ? cameraY + rayY * wall.T : cameraX + rayX * wall.T;
+            along -= wall.TextureOffset;
             int u = Math.Min(texture.Width - 1, (int)((along - Math.Floor(along)) * texture.Width));
             // U increases to the viewer's right when facing each wall head-on.
             if (vertical ? rayX < 0 : rayY > 0)

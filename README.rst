@@ -12,31 +12,8 @@ arrow keys to turn, and Esc to close the demo. From the starting position,
 press E to open the wooden door straight ahead. Walk through with W, clear
 the threshold, turn around and press E again to close it.
 
-Edit the JSON files in ``src/RetroRaycaster.Desktop/Levels/`` to change the
-campaign. Build and publish copy them to ``Levels/`` beside the executable.
-The order in ``campaign.json`` is the play order. For example, to add a third
-level, place ``tower.json`` in that directory and set the manifest to
-``{"levels": ["demo.json", "relay.json", "tower.json"]}``.
-The ``rows`` array lists equal-length strings from top to bottom:
-``.`` is empty, ``B`` is brick, ``M`` is metal and ``D`` is an initially
-closed door. E toggles the first door in sight within 1.5 grid units.
-An occupied doorway stays open. The ``spawn`` object
-sets ``x`` and ``y`` in grid units (right and down) and ``angleDegrees``
-clockwise from east. The player's circle must fit in free space.
-
-The optional ``objects`` array places sprites in floor cells using world
-coordinates, for example ``"objects": [{"type": "energyCell", "x": 3.5, "y": 3.5}]``.
-A ``signalLamp`` is decorative. An ``energyCell`` is collected automatically
-when the player's center enters its grid cell from any direction. The energy
-counter shows collected cells out of the level total. Reloading restores them.
-
-A level can include one optional exit, for example
-``{"type": "levelExit", "x": 2.5, "y": 7.5}`` in ``objects``. Collect every
-energy cell to light the portal, then enter its grid cell to finish. With
-zero energy cells the portal starts active. Levels without an exit allow
-continued exploration. After completion press Enter to advance, R to replay
-the current level, or Esc to quit. On the last level, Enter starts a fresh
-campaign and R replays the last level.
+For the engine, campaign format, level publishing and debugging, see the
+`RetroRaycaster technical guide (Italian) <docs/PORTING_TECNICO.md>`_.
 
 Original source release
 -----------------------

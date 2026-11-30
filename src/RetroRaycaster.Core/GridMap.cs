@@ -1,18 +1,22 @@
 using System;
+using System.Collections.Generic;
 
 namespace RetroRaycaster.Core;
 
 public enum WallSide { Vertical, Horizontal }
 
 /// <summary>The entry point into the wall is origin + direction * T.</summary>
-public readonly record struct RayHit(int CellX, int CellY, WallSide Side, double T);
+public readonly record struct RayHit(int CellX, int CellY, WallSide Side, double T)
+{
+    internal double TextureOffset { get; init; }
+}
 
 /// <summary>A grid of unit cells. X increases rightward and Y downward.</summary>
 public sealed class GridMap
 {
     private readonly int[,] materials;
     private readonly WallTexture[] textures = [];
-    // Door cells retain their material ID. A negative ID denotes an open door.
+    private readonly Dictionary<(int X, int Y), SlidingDoor> doors = [];
     private readonly int doorMaterial;
     private readonly WorldSprite[] objects = [];
     private int exitIndex = -1;
@@ -24,7 +28,13 @@ public sealed class GridMap
     public int Width => materials.GetLength(1);
     public int Height => materials.GetLength(0);
 
-    internal bool IsSolid(int x, int y) => materials[y, x] > 0;
+    internal Bounds? ObstacleAt(int x, int y)
+    {
+        int material = materials[y, x];
+        if (material == 0) return null;
+        return material == doorMaterial ? doors[(x, y)].Panel : new Bounds(x, y, x + 1, y + 1);
+    }
+
     internal WallTexture? TextureAtWall(int x, int y) =>
         textures.Length == 0 ? null : textures[materials[y, x] - 1];
 
@@ -64,6 +74,27 @@ public sealed class GridMap
         foreach (int id in materials)
             if (id < 0 || id > textures.Length)
                 throw new ArgumentOutOfRangeException(nameof(materialIds), "Unknown material ID.");
+
+        if (doorMaterial == 0) return;
+        for (int y = 0; y < Height; y++)
+            for (int x = 0; x < Width; x++)
+                if (materials[y, x] == doorMaterial)
+                {
+                    int vertical = WallAt(x, y - 1) + WallAt(x, y + 1);
+                    int horizontal = WallAt(x - 1, y) + WallAt(x + 1, y);
+                    doors.Add((x, y), new SlidingDoor(x, y, vertical >= horizontal));
+                }
+    }
+
+    private int WallAt(int x, int y) =>
+        x >= 0 && x < Width && y >= 0 && y < Height && materials[y, x] > 0 && materials[y, x] != doorMaterial ? 1 : 0;
+
+    public void UpdateDoors(PlayerState player, double elapsedSeconds)
+    {
+        if (!double.IsFinite(elapsedSeconds) || elapsedSeconds < 0)
+            throw new ArgumentOutOfRangeException(nameof(elapsedSeconds));
+        foreach (var door in doors.Values)
+            door.Update(player, elapsedSeconds);
     }
 
     /// <summary>Removes energy cells in the grid cell containing the player's center.</summary>
@@ -104,29 +135,26 @@ public sealed class GridMap
     /// <summary>
     /// Finds the first wall entered, or returns null for an outside origin, a zero
     /// direction, or a ray that leaves the map. Directions need not have unit length.
-    /// The origin belongs to cell (floor(x), floor(y)) and must be empty if inside.
+    /// The origin belongs to cell (floor(x), floor(y)) and may lie in a doorway.
     /// At a corner the ray enters only the diagonal cell and reports its vertical side.
     /// </summary>
     public RayHit? CastRay(double originX, double originY, double directionX, double directionY) =>
-        Trace(originX, originY, directionX, directionY, double.PositiveInfinity, includeOpenDoors: false);
+        Trace(originX, originY, directionX, directionY, double.PositiveInfinity, targetDoorCells: false);
 
     /// <summary>Toggles the first visible door within 1.5 grid units of the player.</summary>
     public bool TryToggleDoor(PlayerState player)
     {
         if (doorMaterial == 0) return false;
         var (dy, dx) = Math.SinCos(player.Angle);
-        var hit = Trace(player.X, player.Y, dx, dy, 1.5, includeOpenDoors: true);
+        var hit = Trace(player.X, player.Y, dx, dy, 1.5, targetDoorCells: true);
         if (hit is not RayHit cell) return false;
-        int id = materials[cell.CellY, cell.CellX];
-        if (Math.Abs(id) != doorMaterial) return false;
-        if (id < 0 && PlayerMovement.OverlapsCell(player.X, player.Y, cell.CellX, cell.CellY))
-            return false;
-        materials[cell.CellY, cell.CellX] = -id;
+        if (!doors.TryGetValue((cell.CellX, cell.CellY), out var door)) return false;
+        door.Reverse();
         return true;
     }
 
     private RayHit? Trace(double originX, double originY, double directionX, double directionY,
-        double maxDistance, bool includeOpenDoors)
+        double maxDistance, bool targetDoorCells)
     {
         if (!double.IsFinite(originX) || !double.IsFinite(originY) ||
             !double.IsFinite(directionX) || !double.IsFinite(directionY))
@@ -138,18 +166,27 @@ public sealed class GridMap
 
         int x = (int)originX;
         int y = (int)originY;
-        if (IsSolid(x, y))
-            throw new ArgumentException("A moving ray must start in an empty cell.");
-        // The occupied doorway is the first door and cannot be closed.
-        if (includeOpenDoors && materials[y, x] < 0) return null;
-
         int stepX = Math.Sign(directionX);
         int stepY = Math.Sign(directionY);
         double nextX = CrossingTime(x, originX, directionX);
         double nextY = CrossingTime(y, originY, directionY);
 
+        WallSide side = WallSide.Vertical;
+        double entry = 0;
+        bool atOrigin = true;
         while (true)
         {
+            int material = materials[y, x];
+            if (material != 0)
+            {
+                if (material != doorMaterial && atOrigin)
+                    throw new ArgumentException("A moving ray must start outside walls.");
+                if (material != doorMaterial || targetDoorCells)
+                    return new RayHit(x, y, side, entry);
+                var hit = doors[(x, y)].Intersect(originX, originY, directionX, directionY);
+                if (hit.HasValue) return hit;
+            }
+
             bool crossX = stepX != 0 && (stepY == 0 || nextX <= nextY);
             bool crossY = stepY != 0 && (stepX == 0 || nextY <= nextX);
             double t = crossX ? nextX : nextY;
@@ -159,8 +196,9 @@ public sealed class GridMap
             if (crossY) y += stepY;
             if (x < 0 || x >= Width || y < 0 || y >= Height)
                 return null;
-            if (IsSolid(x, y) || (includeOpenDoors && materials[y, x] < 0))
-                return new RayHit(x, y, crossX ? WallSide.Vertical : WallSide.Horizontal, t);
+            side = crossX ? WallSide.Vertical : WallSide.Horizontal;
+            entry = t;
+            atOrigin = false;
 
             // Compute from the original ray to avoid accumulating rounding at corners.
             if (crossX) nextX = CrossingTime(x, originX, directionX);

@@ -9,6 +9,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
     <PackageReference Include="xunit" Version="2.5.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" PrivateAssets="all" />
+    <None Include="../../src/RetroRaycaster.Desktop/Levels/relay.json" Link="relay.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/RetroRaycaster.Core/RetroRaycaster.Core.csproj" />
   </ItemGroup>
 </Project>

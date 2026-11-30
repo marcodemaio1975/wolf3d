@@ -47,6 +47,7 @@ public class LevelExitTests
         var entries = new[] { ("energyCell", 2.1), ("levelExit", 2.8) };
         var (map, spawn) = Load(entries);
         Assert.True(map.TryToggleDoor(spawn));
+        map.UpdateDoors(spawn, 0.75);
         Assert.Null(map.CastRay(spawn.X, spawn.Y, 1, 0));
         Assert.True(map.CollectEnergyCells(ExitTile));
         Assert.True(map.TryCompleteLevel(ExitTile)); // Pickup and exit share a tile.

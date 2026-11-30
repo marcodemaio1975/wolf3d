@@ -122,9 +122,16 @@ public class WorldSpriteTests
         var depths = new double[Width];
         void Render() => SoftwareRenderer.Render(map, 0.5, 1.5, 0, Math.PI / 2, Width, Height, pixels, depths);
         Render();
-        Assert.Equal(1.5, depths[Width / 2]);
+        Assert.Equal(1.9375, depths[Width / 2]);
         Assert.DoesNotContain(0xFF22DBB0u, pixels);
-        Assert.True(map.TryToggleDoor(new PlayerState(0.5, 1.5, 0)));
+        var player = new PlayerState(0.5, 1.5, 0);
+        Assert.True(map.TryToggleDoor(player));
+        map.UpdateDoors(player, 0.375);
+        Render();
+        Assert.Equal(openDepth, depths[Width / 2 - 1]);
+        Assert.Equal(1.9375, depths[Width / 2]);
+        Assert.Contains(0xFF22DBB0u, pixels);
+        map.UpdateDoors(player, 0.375);
         Render();
         Assert.Equal(openDepth, depths[Width / 2]);
         Assert.Contains(0xFF22DBB0u, pixels);

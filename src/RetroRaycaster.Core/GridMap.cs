@@ -97,7 +97,9 @@ public sealed class GridMap
             door.Update(player, elapsedSeconds);
     }
 
-    public void UpdateDrones(double elapsedSeconds)
+    public void UpdateDrones(double elapsedSeconds) => UpdateDrones(null, elapsedSeconds);
+
+    public void UpdateDrones(PlayerState? player, double elapsedSeconds)
     {
         if (!double.IsFinite(elapsedSeconds) || elapsedSeconds < 0)
             throw new ArgumentOutOfRangeException(nameof(elapsedSeconds));
@@ -106,9 +108,27 @@ public sealed class GridMap
         {
             var sprite = objects[i];
             if (sprite.Patrol is not DronePatrol patrol) continue;
+            bool detected = player is PlayerState target && DetectsPlayer(sprite, target);
+            sprite = sprite.WithDroneAlert(detected);
+            if (detected)
+            {
+                objects[i] = sprite;
+                continue;
+            }
             var (x, y) = patrol.Advance(elapsedSeconds);
             objects[i] = sprite with { X = x, Y = y };
         }
+    }
+
+    private bool DetectsPlayer(WorldSprite drone, PlayerState player)
+    {
+        const double range = 6;
+        double dx = player.X - drone.X;
+        double dy = player.Y - drone.Y;
+        if (dx == 0 && dy == 0) return true;
+        if (dx * dx + dy * dy > range * range) return false;
+        // The unnormalized direction places the player's center at T = 1.
+        return CastRay(drone.X, drone.Y, dx, dy) is not { T: < 1 };
     }
 
     /// <summary>Removes energy cells in the grid cell containing the player's center.</summary>

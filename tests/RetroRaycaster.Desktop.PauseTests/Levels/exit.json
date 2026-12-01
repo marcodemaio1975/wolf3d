@@ -1,0 +1,5 @@
+{
+  "rows": ["BBBBB", "B...B", "BBBBB"],
+  "spawn": { "x": 1.5, "y": 1.5, "angleDegrees": 0 },
+  "objects": [{ "type": "levelExit", "x": 1.5, "y": 1.5 }]
+}

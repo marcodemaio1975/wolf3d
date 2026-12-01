@@ -22,6 +22,7 @@ internal sealed class DemoForm : Form
     private readonly HashSet<Keys> pressed = new();
     private readonly Timer timer = new() { Interval = 16 };
     private readonly Stopwatch clock = new();
+    private bool paused;
 
     // GDI+ reads the Core's packed ARGB pixels directly from this stable address.
     private readonly uint[] pixels = GC.AllocateArray<uint>(FrameWidth * FrameHeight, pinned: true);
@@ -48,7 +49,9 @@ internal sealed class DemoForm : Form
         KeyDown += (_, e) =>
         {
             if (e.KeyCode == Keys.Escape) Close();
-            else if (pressed.Add(e.KeyCode))
+            else if (e.KeyCode == Keys.P)
+                SetPaused(!paused);
+            else if (!paused && pressed.Add(e.KeyCode))
             {
                 if (map.Outcome != LevelOutcome.InProgress && e.KeyCode == Keys.R)
                     LoadLevel(advance: false);
@@ -59,9 +62,14 @@ internal sealed class DemoForm : Form
             }
         };
         KeyUp += (_, e) => pressed.Remove(e.KeyCode);
-        Deactivate += (_, _) => pressed.Clear();
+        Deactivate += (_, _) =>
+        {
+            pressed.Clear();
+            SetPaused(true);
+        };
         timer.Tick += (_, _) =>
         {
+            if (!timer.Enabled) return;
             double dt = Math.Min(clock.Elapsed.TotalSeconds, 0.05);
             clock.Restart();
             var input = new MovementInput(Axis(Keys.W, Keys.S), Axis(Keys.D, Keys.A),
@@ -83,10 +91,9 @@ internal sealed class DemoForm : Form
 
     protected override void WndProc(ref Message m)
     {
-        // The previous-key-state bit survives clearing the input set on a level change.
+        // A held key must not become a fresh press after a pause, focus or level change.
         const int keyDown = 0x0100;
-        if (m.Msg == keyDown && (Keys)(int)m.WParam is Keys.Enter or Keys.R &&
-            (m.LParam.ToInt64() & (1L << 30)) != 0) return;
+        if (m.Msg == keyDown && (m.LParam.ToInt64() & (1L << 30)) != 0) return;
         base.WndProc(ref m);
     }
 
@@ -95,6 +102,24 @@ internal sealed class DemoForm : Form
 
     private int Axis(Keys positive, Keys negative) =>
         (pressed.Contains(positive) ? 1 : 0) - (pressed.Contains(negative) ? 1 : 0);
+
+    private void SetPaused(bool value)
+    {
+        if (map?.Outcome != LevelOutcome.InProgress || paused == value) return;
+        paused = value;
+        pressed.Clear();
+        if (paused)
+        {
+            timer.Stop();
+            clock.Reset();
+        }
+        else
+        {
+            clock.Restart();
+            timer.Start();
+        }
+        UpdateHud();
+    }
 
     private void RenderFrame()
     {
@@ -116,6 +141,8 @@ internal sealed class DemoForm : Form
         }
         else if (map.Outcome == LevelOutcome.AlarmTriggered)
             hud += Environment.NewLine + "Allarme scattato — R per riprovare, Esc per uscire";
+        else if (paused)
+            hud += Environment.NewLine + "Pausa — P per riprendere";
         else
         {
             if (map.IsExitActive) hud += Environment.NewLine + "Uscita attiva";

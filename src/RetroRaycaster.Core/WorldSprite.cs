@@ -6,7 +6,9 @@ public readonly record struct WorldSprite(double X, double Y, double Height, Wal
     private static readonly WallTexture CellTexture = CreateCellTexture();
     private static readonly WallTexture DormantExitTexture = CreateExitTexture(0xFF805642);
     internal static readonly WallTexture ActiveExitTexture = CreateExitTexture(0xFF80FF75);
-    private static readonly WallTexture DroneTexture = CreateDroneTexture();
+    private static readonly WallTexture DroneTexture = CreateDroneTexture(false);
+    private static readonly WallTexture AlertDroneTexture = CreateDroneTexture(true);
+    public bool IsAlert { get; private init; }
     internal DronePatrol? Patrol { get; private init; }
     internal bool IsEnergyCell { get; private init; }
 
@@ -18,7 +20,10 @@ public readonly record struct WorldSprite(double X, double Y, double Height, Wal
     internal static WorldSprite Drone(double x, double y, double endX, double endY) =>
         new(x, y, 0.78, DroneTexture) { Patrol = new DronePatrol(x, y, endX, endY) };
 
-    private static WallTexture CreateDroneTexture()
+    internal WorldSprite WithDroneAlert(bool alert) =>
+        this with { IsAlert = alert, Texture = alert ? AlertDroneTexture : DroneTexture };
+
+    private static WallTexture CreateDroneTexture(bool alert)
     {
         var pixels = new uint[24, 28];
         for (int y = 0; y < 24; y++)
@@ -28,6 +33,8 @@ public readonly record struct WorldSprite(double X, double Y, double Height, Wal
                 int mirroredX = System.Math.Min(x, 27 - x);
                 pixels[y, x] = (mirroredX, y) switch
                 {
+                    (>= 11, >= 2 and <= 5) when alert => 0xFFFF334A, // Raised warning beacon.
+                    (<= 9, 2 or 3) when alert && mirroredX % 6 < 3 => 0xFF252832,
                     (<= 9, 2 or 3) => 0xFFD4E3EA,
                     (>= 3 and <= 6, >= 4 and <= 7) or (>= 4 and <= 9, 7 or 8) => 0xFF526879,
                     (>= 8, 6 or 13) or (8, >= 7 and <= 12) => 0xFF493729,

@@ -65,7 +65,7 @@ internal sealed class DemoForm : Form
                 Axis(Keys.Right, Keys.Left));
             map.UpdateDoors(player, dt);
             player = PlayerMovement.Update(map, player, input, dt);
-            map.UpdateDrones(dt);
+            map.UpdateDrones(player, dt);
             bool collected = map.CollectEnergyCells(player);
             bool completed = map.TryCompleteLevel(player);
             if (completed)

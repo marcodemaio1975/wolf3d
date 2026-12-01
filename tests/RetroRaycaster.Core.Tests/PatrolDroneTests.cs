@@ -72,6 +72,82 @@ public class PatrolDroneTests
         Assert.Equal(single.Objects[0].X, split.Objects[0].X, 10);
     }
 
+    [Theory]
+    [InlineData(0.5, true)]     // Exactly six cells behind the drone.
+    [InlineData(0.499, false)]
+    [InlineData(6.5, true)]     // Coincident centers.
+    public void DetectionIncludesRangeBoundaryAndCoincidentCenters(double playerX, bool detected)
+    {
+        var map = Load(["........"], Drone(6.5, 0.5, 7.5, 0.5));
+        map.UpdateDrones(new PlayerState(playerX, 0.5, 0), 0.25);
+        Assert.Equal(detected, map.Objects[0].IsAlert);
+        Assert.Equal(detected ? 6.5 : 6.75, map.Objects[0].X);
+    }
+
+    [Theory]
+    [InlineData("...B..", false)]
+    [InlineData(".....B", true)]
+    public void OnlyWallsBeforePlayerBlockSensor(string row, bool detected)
+    {
+        var map = Load([row], Drone(0.5, 0.5, 1.5, 0.5));
+        map.UpdateDrones(new PlayerState(4.5, 0.5, Math.PI), 0.5);
+        Assert.Equal(detected, map.Objects[0].IsAlert);
+    }
+
+    [Fact]
+    public void HalfOpenDoorBlocksOnlySightLinesThroughPanel()
+    {
+        var map = Load(["..D.."], Drone(0.5, 0.5, 1.5, 0.5));
+        var player = new PlayerState(3.5, 0.3, Math.PI);
+        Assert.True(map.TryToggleDoor(player));
+        map.UpdateDoors(player, 0.375);
+        map.UpdateDrones(player, 0.1);
+        Assert.True(map.Objects[0].IsAlert);
+        map.UpdateDrones(player with { Y = 0.7 }, 0.1);
+        Assert.False(map.Objects[0].IsAlert);
+    }
+
+    [Fact]
+    public void AlertHoldsReturnPhaseAndDronesStayIndependentAfterPickup()
+    {
+        var map = Load([".............."], new { type = "energyCell", x = 2.5, y = 0.5 },
+            Drone(0.5, 0.5, 4.5, 0.5), Drone(10.5, 0.5, 13.5, 0.5));
+        var near = new PlayerState(2.5, 0.5, 0);
+        map.UpdateDrones(new PlayerState(12.5, 0.5, 0), 5); // First drone is returning from x = 4.5.
+        Assert.Equal(3.5, map.Objects[1].X);
+        map.UpdateDrones(near, 0.5);
+        Assert.True(map.CollectEnergyCells(near));
+        for (int tick = 0; tick < 3; tick++)
+        {
+            map.UpdateDrones(near, 0.5);
+            Assert.True(map.Objects[0].IsAlert);
+            Assert.Equal(3.5, map.Objects[0].X);
+            Assert.False(map.Objects[1].IsAlert);
+            Assert.Equal(11.5 + tick * 0.5, map.Objects[1].X);
+        }
+        map.UpdateDrones(new PlayerState(12.5, 0.5, 0), 0.25);
+        Assert.False(map.Objects[0].IsAlert);
+        Assert.Equal(3.25, map.Objects[0].X);
+        Assert.True(map.Objects[1].IsAlert);
+        Assert.Equal(12.5, map.Objects[1].X);
+    }
+
+    [Fact]
+    public void AlertBeaconAndRotorStripesRenderAtSensorRange()
+    {
+        var map = Load(["........"], Drone(6.5, 0.5, 7.5, 0.5));
+        var player = new PlayerState(0.5, 0.5, 0);
+        var pixels = new uint[320 * 200];
+        void Render() => SoftwareRenderer.Render(map, player.X, player.Y, 0, 70 * Math.PI / 180, 320, 200, pixels);
+        Render();
+        Assert.DoesNotContain(0xFFFF334Au, pixels);
+        Assert.DoesNotContain(0xFF252832u, pixels);
+        map.UpdateDrones(player, 1);
+        Render();
+        Assert.Contains(0xFFFF334Au, pixels);
+        Assert.Contains(0xFF252832u, pixels);
+    }
+
     private static bool LensVisible(GridMap map, PlayerState camera)
     {
         var pixels = new uint[320 * 200];

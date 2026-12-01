@@ -50,9 +50,12 @@ internal sealed class DemoForm : Form
             if (e.KeyCode == Keys.Escape) Close();
             else if (pressed.Add(e.KeyCode))
             {
-                if (map.IsCompleted && e.KeyCode is Keys.R or Keys.Enter)
-                    LoadLevel(advance: e.KeyCode == Keys.Enter);
-                else if (!map.IsCompleted && e.KeyCode == Keys.E) map.TryToggleDoor(player);
+                if (map.Outcome != LevelOutcome.InProgress && e.KeyCode == Keys.R)
+                    LoadLevel(advance: false);
+                else if (map.IsCompleted && e.KeyCode == Keys.Enter)
+                    LoadLevel(advance: true);
+                else if (map.Outcome == LevelOutcome.InProgress && e.KeyCode == Keys.E)
+                    map.TryToggleDoor(player);
             }
         };
         KeyUp += (_, e) => pressed.Remove(e.KeyCode);
@@ -63,17 +66,16 @@ internal sealed class DemoForm : Form
             clock.Restart();
             var input = new MovementInput(Axis(Keys.W, Keys.S), Axis(Keys.D, Keys.A),
                 Axis(Keys.Right, Keys.Left));
-            map.UpdateDoors(player, dt);
-            player = PlayerMovement.Update(map, player, input, dt);
-            map.UpdateDrones(player, dt);
-            bool collected = map.CollectEnergyCells(player);
-            bool completed = map.TryCompleteLevel(player);
-            if (completed)
+            int previousCells = map.CollectedEnergyCells;
+            double previousExposure = map.ExposureSeconds;
+            player = map.Tick(player, input, dt);
+            if (map.Outcome != LevelOutcome.InProgress)
             {
                 timer.Stop();
                 clock.Reset();
             }
-            if (collected || completed) UpdateEnergyIndicator();
+            if (previousCells != map.CollectedEnergyCells || previousExposure != map.ExposureSeconds ||
+                map.Outcome != LevelOutcome.InProgress) UpdateHud();
             RenderFrame();
         };
         Load += (_, _) => LoadLevel(advance: false);
@@ -101,7 +103,7 @@ internal sealed class DemoForm : Form
         Invalidate();
     }
 
-    private void UpdateEnergyIndicator()
+    private void UpdateHud()
     {
         string hud = $"Livello {campaign.LevelNumber}/{campaign.LevelCount}";
         if (map.TotalEnergyCells > 0) hud += $"   Energia: {map.CollectedEnergyCells}/{map.TotalEnergyCells}";
@@ -112,7 +114,17 @@ internal sealed class DemoForm : Form
                 : "Livello completato   Invio per il livello successivo");
             hud += " · R per rigiocare · Esc per uscire";
         }
-        else if (map.IsExitActive) hud += Environment.NewLine + "Uscita attiva";
+        else if (map.Outcome == LevelOutcome.AlarmTriggered)
+            hud += Environment.NewLine + "Allarme scattato — R per riprovare, Esc per uscire";
+        else
+        {
+            if (map.IsExitActive) hud += Environment.NewLine + "Uscita attiva";
+            if (map.ExposureSeconds > 0)
+            {
+                int percent = (int)(100 * map.ExposureSeconds / GridMap.AlarmThresholdSeconds);
+                hud += Environment.NewLine + $"Allerta {percent}%";
+            }
+        }
         energyIndicator.Text = hud;
     }
 
@@ -129,7 +141,7 @@ internal sealed class DemoForm : Form
             return;
         }
         pressed.Clear();
-        UpdateEnergyIndicator();
+        UpdateHud();
         RenderFrame();
         clock.Restart();
         timer.Start();

@@ -133,6 +133,80 @@ public class PatrolDroneTests
     }
 
     [Fact]
+    public void LosingAllContactRestartsExposureFromZero()
+    {
+        var map = Load([".........."], Drone(0.5, 0.5, 1.5, 0.5));
+        var near = new PlayerState(1.5, 0.5, 0);
+        map.Tick(near, default, 2.75);
+        Assert.Equal(2.75, map.ExposureSeconds);
+        map.Tick(near with { X = 9.5 }, default, 0.25);
+        Assert.Equal(0, map.ExposureSeconds);
+        map.Tick(near, default, 0.5);
+        Assert.Equal(0.5, map.ExposureSeconds);
+        Assert.Equal(LevelOutcome.InProgress, map.Outcome);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1.25)]
+    public void ContinuousContactFailsAtOrBeyondThreshold(double lastTick)
+    {
+        var map = Load(["...."], Drone(0.5, 0.5, 1.5, 0.5),
+            new { type = "levelExit", x = 3.5, y = 0.5 });
+        var player = new PlayerState(0.5, 0.5, 0);
+        map.Tick(player, default, 2);
+        Assert.Equal(LevelOutcome.InProgress, map.Outcome);
+        map.Tick(player, default, lastTick);
+        Assert.Equal(3, map.ExposureSeconds);
+        Assert.Equal(LevelOutcome.AlarmTriggered, map.Outcome);
+        Assert.False(map.TryCompleteLevel(player with { X = 3.5 }));
+        Assert.Equal(player, map.Tick(player, new MovementInput(1, 0, 0), 1));
+        Assert.Equal(LevelOutcome.AlarmTriggered, map.Outcome);
+    }
+
+    [Fact]
+    public void SixtiethFractionalTickTriggersAlarm()
+    {
+        var map = Load([".."], Drone(0.5, 0.5, 1.5, 0.5));
+        var player = new PlayerState(0.5, 0.5, 0);
+        for (int i = 0; i < 59; i++) map.Tick(player, default, 0.05);
+        Assert.Equal(2.95, map.ExposureSeconds, 12);
+        Assert.Equal(LevelOutcome.InProgress, map.Outcome);
+        map.Tick(player, default, 0.05);
+        Assert.Equal(LevelOutcome.AlarmTriggered, map.Outcome);
+    }
+
+    [Fact]
+    public void OverlappingSensorsAndHandoffShareOneExposureClock()
+    {
+        var map = Load(["............"], Drone(0.5, 0.5, 1.5, 0.5), Drone(10.5, 0.5, 11.5, 0.5));
+        var player = new PlayerState(0.5, 0.5, 0);
+        map.Tick(player, default, 1);
+        map.Tick(player with { X = 5.5 }, default, 1);
+        Assert.True(map.Objects[0].IsAlert && map.Objects[1].IsAlert);
+        Assert.Equal(2, map.ExposureSeconds);
+        map.Tick(player with { X = 11.5 }, default, 1);
+        Assert.False(map.Objects[0].IsAlert);
+        Assert.True(map.Objects[1].IsAlert);
+        Assert.Equal(LevelOutcome.AlarmTriggered, map.Outcome);
+    }
+
+    [Fact]
+    public void EnteringExitAndCollectingLastCellAtThresholdCompletesLevel()
+    {
+        var map = Load(["...."], Drone(0.5, 0.5, 1.5, 0.5),
+            new { type = "energyCell", x = 2.5, y = 0.5 }, new { type = "levelExit", x = 2.5, y = 0.5 });
+        var player = new PlayerState(1.5, 0.5, 0);
+        map.Tick(player, default, 2.75);
+        player = map.Tick(player, new MovementInput(1, 0, 0), 0.25);
+        Assert.True(map.IsExitActive);
+        Assert.Equal(3, map.ExposureSeconds);
+        Assert.Equal(LevelOutcome.Completed, map.Outcome);
+        map.Tick(player, default, 1);
+        Assert.Equal(LevelOutcome.Completed, map.Outcome);
+    }
+
+    [Fact]
     public void AlertBeaconAndRotorStripesRenderAtSensorRange()
     {
         var map = Load(["........"], Drone(6.5, 0.5, 7.5, 0.5));

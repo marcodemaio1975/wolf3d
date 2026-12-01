@@ -1,0 +1,5 @@
+{
+  "rows": ["BBBBB", "B...B", "BBBBB"],
+  "spawn": { "x": 1.5, "y": 1.5, "angleDegrees": 0 },
+  "objects": [{ "type": "patrolDrone", "x": 2.5, "y": 1.5, "endX": 3.5, "endY": 1.5 }]
+}

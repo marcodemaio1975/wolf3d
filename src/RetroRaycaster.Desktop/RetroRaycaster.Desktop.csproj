@@ -7,6 +7,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="RetroRaycaster.Desktop.PauseTests" />
     <None Update="Levels/*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../RetroRaycaster.Core/RetroRaycaster.Core.csproj" />
   </ItemGroup>

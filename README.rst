@@ -12,6 +12,10 @@ arrow keys to turn, and Esc to close the demo. From the starting position,
 press E to open the wooden door straight ahead. Walk through with W, clear
 the threshold, turn around and press E again to close it.
 
+Press P to pause or resume a level. Switching away from the window also
+pauses the game. When you return, press P to resume and press movement
+keys again to move. Esc also works while paused.
+
 For the engine, campaign format, level publishing and debugging, see the
 `RetroRaycaster technical guide (Italian) <docs/PORTING_TECNICO.md>`_.
 

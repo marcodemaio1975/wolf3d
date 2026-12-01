@@ -16,6 +16,7 @@
     { "type": "energyCell", "x": 4.5, "y": 3.5 },
     { "type": "energyCell", "x": 2.5, "y": 6.5 },
     { "type": "energyCell", "x": 11.5, "y": 1.5 },
+    { "type": "patrolDrone", "x": 7.5, "y": 3.5, "endX": 11.5, "endY": 3.5 },
     { "type": "levelExit", "x": 9.5, "y": 6.5 }
   ]
 }

@@ -6,12 +6,40 @@ public readonly record struct WorldSprite(double X, double Y, double Height, Wal
     private static readonly WallTexture CellTexture = CreateCellTexture();
     private static readonly WallTexture DormantExitTexture = CreateExitTexture(0xFF805642);
     internal static readonly WallTexture ActiveExitTexture = CreateExitTexture(0xFF80FF75);
+    private static readonly WallTexture DroneTexture = CreateDroneTexture();
+    internal DronePatrol? Patrol { get; private init; }
     internal bool IsEnergyCell { get; private init; }
 
     internal static WorldSprite SignalLamp(double x, double y) => new(x, y, 0.75, LampTexture);
     internal static WorldSprite LevelExit(double x, double y) => new(x, y, 0.95, DormantExitTexture);
     internal static WorldSprite EnergyCell(double x, double y) =>
         new(x, y, 0.42, CellTexture) { IsEnergyCell = true };
+
+    internal static WorldSprite Drone(double x, double y, double endX, double endY) =>
+        new(x, y, 0.78, DroneTexture) { Patrol = new DronePatrol(x, y, endX, endY) };
+
+    private static WallTexture CreateDroneTexture()
+    {
+        var pixels = new uint[24, 28];
+        for (int y = 0; y < 24; y++)
+            for (int x = 0; x < 28; x++)
+            {
+                // Twin rotors and outriggers, amber housing, inspection lens and hanging claw.
+                int mirroredX = System.Math.Min(x, 27 - x);
+                pixels[y, x] = (mirroredX, y) switch
+                {
+                    (<= 9, 2 or 3) => 0xFFD4E3EA,
+                    (>= 3 and <= 6, >= 4 and <= 7) or (>= 4 and <= 9, 7 or 8) => 0xFF526879,
+                    (>= 8, 6 or 13) or (8, >= 7 and <= 12) => 0xFF493729,
+                    (>= 12, >= 8 and <= 10) => 0xFF65EAFF,
+                    (>= 11, >= 7 and <= 11) => 0xFF203746,
+                    (>= 9, >= 7 and <= 12) => 0xFFFFAD39,
+                    (>= 13, 14 or 15) or (11 or 12, 16 or 17) or (12, 18) => 0xFF8799A3,
+                    _ => 0
+                };
+            }
+        return new WallTexture(pixels);
+    }
 
     private static WallTexture CreateExitTexture(uint light)
     {

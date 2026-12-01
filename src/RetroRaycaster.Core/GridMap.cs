@@ -97,6 +97,20 @@ public sealed class GridMap
             door.Update(player, elapsedSeconds);
     }
 
+    public void UpdateDrones(double elapsedSeconds)
+    {
+        if (!double.IsFinite(elapsedSeconds) || elapsedSeconds < 0)
+            throw new ArgumentOutOfRangeException(nameof(elapsedSeconds));
+        if (IsCompleted) return;
+        for (int i = 0; i < Objects.Length; i++)
+        {
+            var sprite = objects[i];
+            if (sprite.Patrol is not DronePatrol patrol) continue;
+            var (x, y) = patrol.Advance(elapsedSeconds);
+            objects[i] = sprite with { X = x, Y = y };
+        }
+    }
+
     /// <summary>Removes energy cells in the grid cell containing the player's center.</summary>
     public bool CollectEnergyCells(PlayerState player)
     {

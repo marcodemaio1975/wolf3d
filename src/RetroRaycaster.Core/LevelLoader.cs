@@ -19,6 +19,8 @@ public static class LevelLoader
         [JsonPropertyName("type")] public required string Type { get; init; }
         [JsonPropertyName("x")] public required double X { get; init; }
         [JsonPropertyName("y")] public required double Y { get; init; }
+        [JsonPropertyName("endX")] public double? EndX { get; init; }
+        [JsonPropertyName("endY")] public double? EndY { get; init; }
     }
 
     private sealed class SpawnData
@@ -61,6 +63,11 @@ public static class LevelLoader
         for (int i = 0; i < entries.Length; i++)
         {
             var entry = entries[i] ?? throw new JsonException($"Expected an object at objects[{i}].");
+            if (entry.Type == "patrolDrone")
+            {
+                objects[i] = LoadDrone(entry, i, cells);
+                continue;
+            }
             if (!double.IsFinite(entry.X) || !double.IsFinite(entry.Y) ||
                 entry.X < 0 || entry.X >= width || entry.Y < 0 || entry.Y >= rows.Length ||
                 cells[(int)entry.Y, (int)entry.X] != 0)
@@ -81,6 +88,35 @@ public static class LevelLoader
         if (!double.IsFinite(spawn.AngleDegrees))
             throw new JsonException("spawn.angleDegrees must be finite.");
         return (map, new PlayerState(spawn.X, spawn.Y, spawn.AngleDegrees * (Math.PI / 180)));
+    }
+
+    private static WorldSprite LoadDrone(ObjectData entry, int index, int[,] cells)
+    {
+        string label = $"patrolDrone at objects[{index}]";
+        if (entry.EndX is not double endX || entry.EndY is not double endY)
+            throw new JsonException($"{label} requires endX and endY.");
+
+        void CheckEndpoint(double x, double y)
+        {
+            if (!(x >= 0 && x < cells.GetLength(1) && y >= 0 && y < cells.GetLength(0)))
+                throw new JsonException($"{label} endpoint ({x}, {y}) is outside the map.");
+            if (x != (int)x + 0.5 || y != (int)y + 0.5)
+                throw new JsonException($"{label} endpoints must be cell centers.");
+        }
+
+        CheckEndpoint(entry.X, entry.Y);
+        CheckEndpoint(endX, endY);
+        if (entry.X == endX && entry.Y == endY)
+            throw new JsonException($"{label} endpoints must be distinct.");
+        if (entry.X != endX && entry.Y != endY)
+            throw new JsonException($"{label} path must be horizontal or vertical.");
+
+        for (int y = (int)Math.Min(entry.Y, endY); y <= (int)Math.Max(entry.Y, endY); y++)
+            for (int x = (int)Math.Min(entry.X, endX); x <= (int)Math.Max(entry.X, endX); x++)
+                if (cells[y, x] != 0)
+                    throw new JsonException($"{label} path is blocked at cell ({x}, {y}).");
+
+        return WorldSprite.Drone(entry.X, entry.Y, endX, endY);
     }
 
     private const int DoorMaterial = 3;

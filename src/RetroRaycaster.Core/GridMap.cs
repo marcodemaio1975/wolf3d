@@ -4,6 +4,7 @@ using System.Collections.Generic;
 namespace RetroRaycaster.Core;
 
 public enum WallSide { Vertical, Horizontal }
+public enum LevelOutcome { InProgress, Completed, AlarmTriggered }
 
 /// <summary>The entry point into the wall is origin + direction * T.</summary>
 public readonly record struct RayHit(int CellX, int CellY, WallSide Side, double T)
@@ -21,7 +22,11 @@ public sealed class GridMap
     private readonly WorldSprite[] objects = [];
     private int exitIndex = -1;
     public bool IsExitActive => exitIndex >= 0 && CollectedEnergyCells == TotalEnergyCells;
-    public bool IsCompleted { get; private set; }
+    public const double AlarmThresholdSeconds = 3;
+    private double exposureRoundingError;
+    public double ExposureSeconds { get; private set; }
+    public LevelOutcome Outcome { get; private set; }
+    public bool IsCompleted => Outcome == LevelOutcome.Completed;
     public int TotalEnergyCells { get; }
     public int CollectedEnergyCells { get; private set; }
     public ReadOnlySpan<WorldSprite> Objects => objects.AsSpan(0, objects.Length - CollectedEnergyCells);
@@ -100,10 +105,14 @@ public sealed class GridMap
     public void UpdateDrones(double elapsedSeconds) => UpdateDrones(null, elapsedSeconds);
 
     public void UpdateDrones(PlayerState? player, double elapsedSeconds)
+        => UpdateDroneSensorsAndPatrols(player, elapsedSeconds);
+
+    private bool UpdateDroneSensorsAndPatrols(PlayerState? player, double elapsedSeconds)
     {
         if (!double.IsFinite(elapsedSeconds) || elapsedSeconds < 0)
             throw new ArgumentOutOfRangeException(nameof(elapsedSeconds));
-        if (IsCompleted) return;
+        if (Outcome != LevelOutcome.InProgress) return false;
+        bool anyAlert = false;
         for (int i = 0; i < Objects.Length; i++)
         {
             var sprite = objects[i];
@@ -112,12 +121,38 @@ public sealed class GridMap
             sprite = sprite.WithDroneAlert(detected);
             if (detected)
             {
+                anyAlert = true;
                 objects[i] = sprite;
                 continue;
             }
             var (x, y) = patrol.Advance(elapsedSeconds);
             objects[i] = sprite with { X = x, Y = y };
         }
+        return anyAlert;
+    }
+
+    public PlayerState Tick(PlayerState player, MovementInput input, double elapsedSeconds)
+    {
+        if (Outcome != LevelOutcome.InProgress) return player;
+        UpdateDoors(player, elapsedSeconds);
+        player = PlayerMovement.Update(this, player, input, elapsedSeconds);
+        if (UpdateDroneSensorsAndPatrols(player, elapsedSeconds))
+        {
+            // Carry rounding error forward so sixty 0.05-second ticks reach the threshold.
+            double delta = elapsedSeconds - exposureRoundingError;
+            double sum = ExposureSeconds + delta;
+            exposureRoundingError = (sum - ExposureSeconds) - delta;
+            ExposureSeconds = Math.Min(sum, AlarmThresholdSeconds);
+        }
+        else
+        {
+            ExposureSeconds = 0;
+            exposureRoundingError = 0;
+        }
+        CollectEnergyCells(player);
+        if (!TryCompleteLevel(player) && ExposureSeconds >= AlarmThresholdSeconds)
+            Outcome = LevelOutcome.AlarmTriggered;
+        return player;
     }
 
     private bool DetectsPlayer(WorldSprite drone, PlayerState player)
@@ -158,11 +193,11 @@ public sealed class GridMap
 
     public bool TryCompleteLevel(PlayerState player)
     {
-        if (IsCompleted || !IsExitActive) return false;
+        if (Outcome != LevelOutcome.InProgress || !IsExitActive) return false;
         var exit = objects[exitIndex];
         if (Math.Floor(player.X) != Math.Floor(exit.X) || Math.Floor(player.Y) != Math.Floor(exit.Y))
             return false;
-        IsCompleted = true;
+        Outcome = LevelOutcome.Completed;
         return true;
     }
 

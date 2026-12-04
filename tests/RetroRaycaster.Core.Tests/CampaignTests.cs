@@ -105,6 +105,47 @@ public class CampaignTests
     }
 
     [Fact]
+    public void CheckpointResolvesFilenameInCurrentManifestAndLoadsFreshLevel()
+    {
+        var original = Read("""{"levels":["demo.json","relay.json"]}""");
+        original.LoadLevel(false, Load);
+        var second = original.LoadLevel(true, Load);
+        Assert.True(second.Map.TryCompleteLevel(second.Spawn));
+        using var saved = new MemoryStream();
+        original.WriteCheckpoint(saved);
+
+        foreach (var (manifest, expected) in new[]
+        {
+            ("""{"levels":["demo.json","relay.json"]}""", 2),
+            ("""{"levels":["tower.json","demo.json","relay.json"]}""", 3)
+        })
+        {
+            saved.Position = 0;
+            var current = Read(manifest);
+            int target = current.ReadCheckpoint(saved);
+            Assert.Equal(expected, target);
+            var resumed = current.LoadLevel(target, Load);
+            Assert.Equal(expected, current.LevelNumber);
+            Assert.Equal(second.Spawn, resumed.Spawn);
+            Assert.False(resumed.Map.IsCompleted);
+        }
+    }
+
+    [Theory]
+    [InlineData("{")]
+    [InlineData("""{"version":2,"level":"relay.json"}""")]
+    [InlineData("""{"version":1,"level":"removed.json"}""")]
+    [InlineData("""{"version":1,"level":"demo.json"}""")]
+    [InlineData("""{"version":1}""")]
+    public void UnusableCheckpointStartsAtFirstLevel(string json)
+    {
+        var campaign = Read("""{"levels":["demo.json","relay.json"]}""");
+        using var saved = new MemoryStream(Encoding.UTF8.GetBytes(json));
+        Assert.Equal(1, campaign.ReadCheckpoint(saved));
+        Assert.Equal(0, campaign.LevelNumber);
+    }
+
+    [Fact]
     public void FailedAdvanceKeepsCurrentLevelForReplay()
     {
         var campaign = Read("""{"levels":["relay.json","missing.json"]}""");

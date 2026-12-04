@@ -15,7 +15,25 @@ internal static class Program
         try
         {
             var campaign = ReadFile("campaign.json", Campaign.ReadManifest);
-            Application.Run(new DemoForm(campaign));
+            var session = new CampaignSession(campaign, Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RetroRaycaster"));
+            bool resume = false;
+            if (session.ResumeLevel > 1)
+            {
+                var proceed = new TaskDialogButton("Continua");
+                var restart = new TaskDialogButton("Nuova campagna");
+                var page = new TaskDialogPage
+                {
+                    Caption = "RetroRaycaster", Heading = "Checkpoint di campagna",
+                    Text = $"Continua dal livello {session.ResumeLevel}/{campaign.LevelCount} ({campaign.Filename(session.ResumeLevel)}) " +
+                        $"oppure inizia dal primo livello ({campaign.Filename(1)}).",
+                    Buttons = { proceed, restart }, DefaultButton = proceed, AllowCancel = true
+                };
+                var choice = TaskDialog.ShowDialog(page);
+                if (choice != proceed && choice != restart) return;
+                resume = choice == proceed;
+            }
+            Application.Run(new DemoForm(session, resume));
         }
         catch (IOException ex)
         {

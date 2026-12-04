@@ -17,6 +17,7 @@ internal sealed class DemoForm : Form
     private const int FrameHeight = 200;
     private const double HorizontalFov = 70 * Math.PI / 180;
     private readonly Campaign campaign;
+    private readonly CampaignSession session;
     private GridMap map = null!; // Assigned by LoadLevel before the simulation starts.
     private PlayerState player;
     private readonly HashSet<Keys> pressed = new();
@@ -34,9 +35,10 @@ internal sealed class DemoForm : Form
         Location = new Point(8, 8), Padding = new Padding(4, 2, 4, 2)
     };
 
-    public DemoForm(Campaign campaign)
+    public DemoForm(CampaignSession session, bool resume)
     {
-        this.campaign = campaign;
+        this.session = session;
+        campaign = session.Campaign;
         frame = new Bitmap(FrameWidth, FrameHeight, FrameWidth * sizeof(uint),
             PixelFormat.Format32bppArgb, Marshal.UnsafeAddrOfPinnedArrayElement(pixels, 0));
         Text = "RetroRaycaster";
@@ -54,9 +56,9 @@ internal sealed class DemoForm : Form
             else if (!paused && pressed.Add(e.KeyCode))
             {
                 if (map.Outcome != LevelOutcome.InProgress && e.KeyCode == Keys.R)
-                    LoadLevel(advance: false);
+                    LoadLevel(session.Restart);
                 else if (map.IsCompleted && e.KeyCode == Keys.Enter)
-                    LoadLevel(advance: true);
+                    LoadLevel(session.Advance);
                 else if (map.Outcome == LevelOutcome.InProgress && e.KeyCode == Keys.E)
                     map.TryToggleDoor(player);
             }
@@ -81,12 +83,13 @@ internal sealed class DemoForm : Form
             {
                 timer.Stop();
                 clock.Reset();
+                if (map.IsCompleted && campaign.IsLastLevel) session.ClearCheckpoint();
             }
             if (previousCells != map.CollectedEnergyCells || previousExposure != map.ExposureSeconds ||
                 map.Outcome != LevelOutcome.InProgress) UpdateHud();
             RenderFrame();
         };
-        Load += (_, _) => LoadLevel(advance: false);
+        Load += (_, _) => LoadLevel(() => session.Start(resume));
     }
 
     protected override void WndProc(ref Message m)
@@ -152,14 +155,15 @@ internal sealed class DemoForm : Form
                 hud += Environment.NewLine + $"Allerta {percent}%";
             }
         }
+        if (session.Warning != null) hud += Environment.NewLine + session.Warning;
         energyIndicator.Text = hud;
     }
 
-    private void LoadLevel(bool advance)
+    private void LoadLevel(Func<(GridMap Map, PlayerState Spawn)> load)
     {
         try
         {
-            (map, player) = campaign.LoadLevel(advance, Program.LoadLevel);
+            (map, player) = load();
         }
         catch (IOException ex)
         {

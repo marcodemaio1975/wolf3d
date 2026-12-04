@@ -17,9 +17,20 @@ internal static class Program
     private static void Main()
     {
         Application.EnableVisualStyles();
+        var directory = Directory.CreateTempSubdirectory("RetroRaycaster-");
+        try
+        {
+            CheckPause(directory.FullName);
+            Checkpoints.Run(directory.FullName);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    private static void CheckPause(string directory)
+    {
         using var manifest = new MemoryStream("""{"levels":["demo.json"]}"""u8.ToArray());
         var campaign = Campaign.ReadManifest(manifest);
-        using var form = Open(campaign);
+        using var form = Open(new CampaignSession(campaign, directory));
         var initial = FrameHash(form);
         Down(form, Keys.W);
         Activate(form, false);
@@ -52,7 +63,7 @@ internal static class Program
         Check(form.IsDisposed, "Esc did not close the paused form.");
 
         using var endings = new MemoryStream("""{"levels":["exit.json","alarm.json"]}"""u8.ToArray());
-        using var final = Open(Campaign.ReadManifest(endings));
+        using var final = Open(new CampaignSession(Campaign.ReadManifest(endings), directory));
         WaitForHud(final, "Livello completato");
         CheckFinalScreen(final);
         Press(final, Keys.R);
@@ -60,6 +71,8 @@ internal static class Program
         WaitForHud(final, "Livello completato");
         Press(final, Keys.Enter);
         WaitForHud(final, "Allerta");
+        string path = Path.Combine(directory, "checkpoint.json");
+        var checkpoint = File.ReadAllText(path);
         string exposure = final.Controls[0].Text;
         Press(final, Keys.P);
         PumpFor(3200);
@@ -72,12 +85,13 @@ internal static class Program
         ExpectHud(final, "Allarme scattato");
         Press(final, Keys.R);
         Check(!final.Controls[0].Text.Contains("Allarme"), "R did not restart after the alarm.");
+        Check(File.ReadAllText(path) == checkpoint, "Pause, alarm or retry changed the checkpoint.");
         Console.WriteLine("WinForms pause checks passed.");
     }
 
-    private static DemoForm Open(Campaign campaign)
+    internal static DemoForm Open(CampaignSession session, bool resume = false)
     {
-        var form = new DemoForm(campaign)
+        var form = new DemoForm(session, resume)
         {
             ShowInTaskbar = false, StartPosition = FormStartPosition.Manual,
             Location = new Point(-10000, -10000), ClientSize = new Size(640, 400)
@@ -119,7 +133,7 @@ internal static class Program
         return hash.ToHashCode();
     }
 
-    private static void WaitForHud(Form form, string text)
+    internal static void WaitForHud(Form form, string text)
     {
         var timeout = Stopwatch.StartNew();
         while (!form.Controls[0].Text.Contains(text) && timeout.ElapsedMilliseconds < 10000)
@@ -140,7 +154,7 @@ internal static class Program
     private static void ExpectHud(Form form, string text) =>
         Check(form.Controls[0].Text.Contains(text), $"Expected '{text}' in '{form.Controls[0].Text}'.");
 
-    private static void Check(bool success, string message)
+    internal static void Check(bool success, string message)
     {
         if (!success) throw new InvalidOperationException(message);
     }
